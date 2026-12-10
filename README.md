@@ -6,10 +6,12 @@ Built for small teams on a private network. All data stays on your own server.
 
 ## Features
 
+Sign-in trims surrounding spaces and lowercases the email before looking up the account.
+
 ### Pipeline views
 - **Quotes** — track opportunities from RFQ Received → Quote Sent
 - **Engagement Letters** — dedicated EL view: EL Requested → Draft Shared ⇄ Draft Returned (comments loop, repeat as many times as needed) → Signed Shared → Countersigned
-- **Production** — track progress from Pending Advance Payment → In Production → Delivered, with per-row phase indicators (Adv. Payment, FAT, SAT); add expected delivery lines (unit type, quantity, month/year) per opportunity to forecast output
+- **Production** — track progress from Pending Advance Payment → In Production → Delivered, with per-row phase indicators for advance payment, FAT, and SAT.
 
 ### Opportunity workflow
 - **Modal-based editing** — create, view, and edit opportunities in a slide-over modal without leaving the list
@@ -18,6 +20,11 @@ Built for small teams on a private network. All data stays on your own server.
 - **Skip to EL** — on RFQ Received opportunities, skip the quoting step entirely and move directly to the EL stage; the Quote Shared column shows N/A in the EL view
 - **Document management** — upload and download Quote, EL, FAT, and SAT documents per opportunity; on EL and Production opportunities the EL Documents section is shown above Quote Documents
 - **Opportunity IDs** — each opportunity is assigned a unique internal ID; the ID column is the default sort on all list views (highest first; opportunities without an ID sort to the top, newest first)
+
+### Deliveries
+
+- Plan deliveries by product, quantity, and the number of months after T0. T0 uses the advance payment date once recorded and rolls forward daily until then. You can override the calculated date.
+- Record partial deliveries and attach delivery notes. Each plan shows how many units have been delivered out of the planned quantity.
 
 ### Dashboard
 - **Pipeline snapshot** — live counts per status across all three pipeline stages; click any number to drill into that cohort
@@ -45,6 +52,10 @@ A search bar in the top bar (press **⌘K** / **Ctrl+K** to jump to it) searches
 - **Jump straight to the record** — selecting a result opens the opportunity in its usual modal, or takes you to the matching agreement/work package in Ad Hoc Deliveries; opportunities are matched regardless of their current status
 - **Keyboard-friendly** — arrow keys to move through results, Enter to open, Escape to close
 
+### Clients
+
+Open a client to see linked Opportunities and Ad Hoc packages in separate sortable tables. Each table appears when it has linked records. Opportunities show ID, title, product, request date, and status. Ad Hoc packages show ID, title, agreement, created date, and status. Select a title to open the record. The client page also shows logged communications and comments from linked work.
+
 ### Ad Hoc Agreements
 
 Manage agreements that fall outside the main sales pipeline — retainers, one-off work orders, or any engagement that needs its own budget and deliverable tracking.
@@ -64,13 +75,12 @@ Manage agreements that fall outside the main sales pipeline — retainers, one-o
 
 ### Inventory
 
-Track stock that gets drawn down over the life of a project — independent of, but optionally linked to, the opportunities pipeline.
+Track stock as it is drawn down over the life of a project.
 
 - **Packages → Items → Utilizations** — an Inventory Package (e.g. a shipment or stock allocation) holds one or more Items, each with a product name and an original/remaining quantity; drawing down an item's stock is recorded as a Utilization
-- **Compact, expandable list** — packages are shown as a vertical stack of cards; each item is a single line (product name, remaining/original quantity, utilization count) that expands to show its full utilization history (date, quantity, delivery note, linked opportunity, comment)
-- **Package-level opportunity link** — optionally link a whole package to any opportunity, regardless of its current status, via a searchable picker; shown as a clearly visible blue button once set, hidden behind "Show more" along with the package's free-text comment
-- **Utilize an item** — record a quantity (validated against what's remaining, both in the form and server-side, so two people can't oversell the same stock), a date, and optionally a delivery note and a linked opportunity — all editable afterwards, including attaching or replacing the delivery note later
-- **Per-utilization opportunity link** — independent of the package's own link; shows a **Reserved** (blue) tag if the linked opportunity isn't signed yet, or **Allocated** (green) once it is
+- **Package cards** — a saved comment appears directly below the package name. Expand an item to see its utilization history, including the date, quantity, delivery note, linked work, and comment.
+- **Linked work** — one optional search field finds both Opportunities and Ad Hoc packages. Choose one record when creating an inventory package or recording an item utilization. A utilization has its own link, independent of the package's link.
+- **Utilize an item** — record a quantity and date, with an optional delivery note. The app validates the quantity against available stock. Selecting an Opportunity defaults the allocation to **Reserved** or **Allocated** based on its signed status, and you can change it before saving.
 - **Delivery notes** — Word (.docx), PDF, or Excel only, with an optional display name; open in the same in-browser viewer used for every other document in the app rather than downloading
 - **Own access level** — Inventory has its own per-user access level (Full / Read-only / None), managed in Admin → Users alongside Opportunities and Ad Hoc access
 - **Admin-only deletion** — deleting a package, item, or utilization is restricted to admins; deleting a utilization restores its quantity back to the item
@@ -78,7 +88,7 @@ Track stock that gets drawn down over the life of a project — independent of, 
 
 ### Email notifications
 - Admins can edit the welcome-email subject and body in **Admin → Email / SMTP**, using `{{email}}`, `{{password}}`, `{{loginUrl}}`, and `{{profileUrl}}`. Blank fields use the default template. Saved changes apply to emails queued afterwards.
-- Admins can select **Send welcome email** when creating a user. This sets the initial password to `change_me` and queues an email with the login URL and instructions to change the password under Profile on first login. SMTP must be configured and enabled, and `NEXTAUTH_URL` must point to the application. Password changes are instructed, not enforced. Failed deliveries use the existing email retry queue.
+- New users receive a generated temporary password by email or from an admin. Users must change it after signing in. Email delivery requires enabled SMTP and a `NEXTAUTH_URL` that points to the application.
 - Users choose a notification level per module from their profile page (only visible when an admin has configured and enabled SMTP)
 - Three levels per module: **Off** (no emails), **Status changes only** (email when status changes), **All updates** (email on any change — field edits, documents, comments)
 - Emails are sent individually per recipient — no group emails
