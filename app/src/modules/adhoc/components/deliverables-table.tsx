@@ -13,7 +13,7 @@ import { TableFilterBar, type FilterStatusGroup } from "@/shared/components/ui/t
 import { ClientPagination } from "@/shared/components/ui/client-pagination"
 import { SortableHeader, sortRows, type SortDir } from "@/shared/components/ui/sortable-header"
 import { useAutoFocus } from "@/shared/lib/use-autofocus"
-import { formatAmount, toggleInSet } from "@/shared/lib/utils"
+import { formatAmount, todayISO, toggleInSet } from "@/shared/lib/utils"
 import { DELIVERABLE_STATUS_BADGE as STATUS_BADGE } from "../constants"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -214,7 +214,7 @@ export function DeliverablesTable({
   const [commentTarget, setCommentTarget] = useState<DeliverableRow | null>(null)
   const [adding, setAdding] = useState(false)
   const [newTitle, setNewTitle] = useState("")
-  const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [newDate, setNewDate] = useState(() => todayISO())
   const newTitleRef = useAutoFocus<HTMLInputElement>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -265,7 +265,7 @@ export function DeliverablesTable({
         return
       }
       setNewTitle("")
-      setNewDate(new Date().toISOString().slice(0, 10))
+      setNewDate(todayISO())
       setAdding(false)
       await onRefresh()
     } catch {
@@ -323,7 +323,7 @@ export function DeliverablesTable({
           <Button variant="primary" size="sm" onClick={handleAdd} disabled={saving || !newTitle.trim()}>
             {saving ? "Saving…" : "Add"}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => { setAdding(false); setNewTitle(""); setNewDate(new Date().toISOString().slice(0, 10)) }}>
+          <Button variant="ghost" size="sm" onClick={() => { setAdding(false); setNewTitle(""); setNewDate(todayISO()) }}>
             Cancel
           </Button>
         </div>

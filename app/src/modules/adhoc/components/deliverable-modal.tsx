@@ -10,7 +10,7 @@ import { FileViewerModals } from "@/shared/components/ui/file-viewer-modals"
 import { useFileViewer } from "@/shared/lib/use-file-viewer"
 import { LogSection, type LogEntry } from "@/shared/components/ui/log-section"
 import { DatePicker } from "@/shared/components/ui/date-picker"
-import { cn, formatAmount, nameFromFile, todayISO } from "@/shared/lib/utils"
+import { cn, formatAmount, formatCalendarDate, nameFromFile, todayISO } from "@/shared/lib/utils"
 import { useDropZone, useWindowDragExpand } from "@/shared/lib/use-drop-zone"
 import { useAutoFocus } from "@/shared/lib/use-autofocus"
 import { FileDropZone } from "@/shared/components/ui/file-drop-zone"
@@ -1268,7 +1268,7 @@ function DateField({
   }
 
   const formatted = value
-    ? new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    ? formatCalendarDate(value)
     : "—"
 
   const viewEl = isReadOnly

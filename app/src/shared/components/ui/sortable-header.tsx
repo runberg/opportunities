@@ -25,6 +25,8 @@ export function SortableHeader({
   const sortIcon = active ? dirIcon : <ChevronsUpDown size={11} className="opacity-25 flex-shrink-0" />
   return (
     <th
+      scope="col"
+      aria-sort={active ? (currentDir === "asc" ? "ascending" : "descending") : undefined}
       onClick={() => onSort(sortKey, nextDir)}
       className={cn(
         "px-4 py-3 text-xs font-semibold text-gray-500 cursor-pointer select-none hover:text-gray-700 transition-colors",
@@ -32,10 +34,10 @@ export function SortableHeader({
         className
       )}
     >
-      <span className={cn("inline-flex items-center gap-1", CONTENT_ALIGN[align])}>
+      <button type="button" className={cn("inline-flex items-center gap-1 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500", CONTENT_ALIGN[align])}>
         {label}
         {sortIcon}
-      </span>
+      </button>
     </th>
   )
 }

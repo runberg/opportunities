@@ -31,12 +31,18 @@ export default async function ClientPage({
       id: item.id, kind: "opportunities", title: item.title, internalId: item.internalId,
       href: `/clients/${id}?opportunity=${item.id}`,
       archived: item.isArchived,
+      status: item.status,
+      product: item.product,
+      requestDate: (item.rfqDate ?? item.elRequestedDate)?.toISOString() ?? null,
       canUnlink: writableKinds.includes("opportunities") && !item.isArchived,
     })),
     ...client.adhoc.map((item): LinkedWork => ({
       id: item.id, kind: "adhoc", title: item.title, internalId: item.internalId,
       href: `/clients/${id}?package=${item.id}`,
       archived: item.isArchived,
+      status: item.status,
+      agreement: item.agreement.title,
+      createdAt: item.createdAt.toISOString(),
       canUnlink: writableKinds.includes("adhoc") && !item.isArchived && (isAdmin || item.status !== "CLOSED_FINANCE"),
     })),
   ]

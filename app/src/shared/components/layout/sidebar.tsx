@@ -208,6 +208,7 @@ export function Sidebar({ userName, userRole, opportunitiesAccess, adhocAccess, 
 
     {mounted && newModalOpen && createPortal(
       <NewOpportunityModal
+        canLinkClient={isAdmin || clientsAccess === "FULL"}
         onClose={() => setNewModalOpen(false)}
         onCreated={(id) => {
           setNewModalOpen(false)

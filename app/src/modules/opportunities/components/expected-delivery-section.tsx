@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react"
 import { Check, Lock, Plus, Trash2, X } from "lucide-react"
-import { DELIVERY_TYPES, DELIVERY_TYPE_LABELS, MAX_DELIVERY_OFFSET, deliveredQuantity, type DeliveryLine, type DeliveryType, type UnitTypeOption } from "../deliveries/types"
-import { useAutoFocus } from "@/shared/lib/use-autofocus"
+import { MAX_DELIVERY_OFFSET, deliveredQuantity, type DeliveryLine, type UnitTypeOption } from "../deliveries/types"
+import { DatePicker } from "@/shared/components/ui/date-picker"
+import { formatCalendarDate, formatCalendarMonth } from "@/shared/lib/utils"
 import { calculateDeliveryDate, deliveryT0 } from "../deliveries/schedule"
 import { ShipmentHistory } from "./shipment-history"
 
@@ -11,7 +12,6 @@ interface DeliveryRowState {
   id: string | null  // null = unsaved new row
   unitTypeId: string
   quantity: string
-  deliveryType: DeliveryType
   offsetMonths: string
   overrideDate: string
   dirty: boolean
@@ -19,19 +19,9 @@ interface DeliveryRowState {
   error: string
 }
 
-const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
-
-function dateLabel(date: string) {
-  return dayFormat.format(new Date(date))
-}
-
 function readOffset(value: string) {
   const offset = Number(value)
   return value.trim() !== "" && Number.isInteger(offset) && offset >= 0 && offset <= MAX_DELIVERY_OFFSET ? offset : null
-}
-
-function deliveryMonthLabel(month: number, year: number): string {
-  return new Date(year, month - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })
 }
 
 function makeNewRow(): DeliveryRowState {
@@ -39,7 +29,6 @@ function makeNewRow(): DeliveryRowState {
     id: null,
     unitTypeId: "",
     quantity: "",
-    deliveryType: "HANDOVER",
     offsetMonths: "0",
     overrideDate: "",
     dirty: true,
@@ -53,7 +42,6 @@ function fromDelivery(d: DeliveryLine): DeliveryRowState {
     id: d.id,
     unitTypeId: d.unitTypeId,
     quantity: String(d.quantity),
-    deliveryType: d.deliveryType,
     offsetMonths: d.offsetMonths === null ? "" : String(d.offsetMonths),
     overrideDate: d.overrideDate?.slice(0, 10) ?? "",
     dirty: false,
@@ -67,8 +55,8 @@ function toRows(lines: DeliveryLine[]): DeliveryRowState[] {
 }
 
 const fieldClass = "min-w-0 w-full truncate rounded border border-gray-300 bg-gray-50 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:border-transparent disabled:text-gray-600"
-const fieldGrid = "grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,.65fr)_minmax(0,.9fr)_minmax(0,1.9fr)] items-center gap-1 sm:gap-2"
-const rowGrid = "grid grid-cols-1 items-center gap-2 px-2 sm:grid-cols-[minmax(0,1fr)_7rem] sm:px-3"
+const fieldGrid = "grid min-w-0 grid-cols-[minmax(0,1fr)_5rem_3rem_minmax(0,1.3fr)] items-center gap-1 sm:grid-cols-[minmax(0,1fr)_5.5rem_4rem_minmax(0,1.3fr)] sm:gap-2"
+const rowGrid = "grid grid-cols-1 items-center gap-2 px-2 sm:px-3 md:grid-cols-[minmax(0,1fr)_14.5rem]"
 
 function DeliveryDateField({ date, fallback, locked, readOnly, saving, onChange }: {
   readonly date: string | null
@@ -78,24 +66,14 @@ function DeliveryDateField({ date, fallback, locked, readOnly, saving, onChange 
   readonly saving: boolean
   readonly onChange: (date: string) => void
 }) {
-  const [editing, setEditing] = useState(false)
-  const focusDate = useAutoFocus<HTMLInputElement>()
-  const label = date ? dateLabel(date) : fallback
+  const label = date ? formatCalendarDate(date) : fallback
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-1">
       {readOnly && <span className="truncate px-2 text-sm text-gray-900">{label}</span>}
-      {!readOnly && editing && (
-        <input type="date" ref={focusDate} aria-label="Override delivery date" className={fieldClass} value={date ?? ""} disabled={saving}
-          onChange={(e) => { if (e.target.value) onChange(e.target.value) }}
-          onBlur={() => setEditing(false)}
-          onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") setEditing(false) }} />
-      )}
-      {!readOnly && !editing && (
-        <button type="button" aria-label={"Edit delivery date, " + label} disabled={saving}
-          className={fieldClass + " text-left tabular-nums hover:border-blue-500"} onClick={() => setEditing(true)}>
-          {label}
-        </button>
+      {!readOnly && (
+        <DatePicker value={date ?? ""} onChange={onChange} placeholder={fallback} label="Override delivery date"
+          clearable={false} align="end" disabled={saving} triggerClassName={fieldClass + " text-left tabular-nums hover:border-blue-500"} />
       )}
       {locked && (readOnly ? (
         <span role="img" aria-label="Date locked" title="Manual date override" className="grid size-6 place-items-center text-blue-600 dark:text-blue-300">
@@ -123,16 +101,12 @@ function DeliveryFields({ row, delivery, delivered, isReadOnly, t0, unitTypes, o
   const offset = readOffset(row.offsetMonths)
   const calculated = offset === null ? null : calculateDeliveryDate(t0, offset)
   const legacyMonth = delivery?.offsetMonths === null && delivery.deliveryMonth && delivery.deliveryYear
-    ? deliveryMonthLabel(delivery.deliveryMonth, delivery.deliveryYear)
+    ? formatCalendarMonth(delivery.deliveryYear + "-" + String(delivery.deliveryMonth).padStart(2, "0"))
     : "—"
   const disabled = isReadOnly || row.saving
 
   return (
     <div className={fieldGrid}>
-      <select aria-label="Delivery type" className={fieldClass} value={row.deliveryType} disabled={disabled}
-        onChange={(e) => onChange({ deliveryType: e.target.value as DeliveryType })}>
-        {DELIVERY_TYPES.map((type) => <option key={type} value={type}>{DELIVERY_TYPE_LABELS[type]}</option>)}
-      </select>
       <select aria-label="Product" className={fieldClass} value={row.unitTypeId}
         disabled={disabled || delivered > 0} onChange={(e) => onChange({ unitTypeId: e.target.value })}>
         <option value="" disabled>Select product</option>
@@ -228,7 +202,7 @@ export function ExpectedDeliverySection({ opportunityId, deliveries, unitTypes, 
     }
     updateRow(row.id, { saving: true, error: "" })
     const payload = {
-      unitTypeId: row.unitTypeId, quantity: qty, deliveryType: row.deliveryType,
+      unitTypeId: row.unitTypeId, quantity: qty,
       overrideDate: row.overrideDate || null,
       ...(offset !== null && { offsetMonths: offset }),
     }
@@ -278,7 +252,7 @@ export function ExpectedDeliverySection({ opportunityId, deliveries, unitTypes, 
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">Deliveries</h2>
-          <p className="text-xs text-gray-500">T0 · {dateLabel(t0)} · {advancePaymentDate ? "Advance payment received" : "Rolling until advance payment"}</p>
+          <p className="text-xs text-gray-500">T0 · {formatCalendarDate(t0)} · {advancePaymentDate ? "Advance payment received" : "Rolling until advance payment"}</p>
         </div>
         {!isReadOnly && (
           <button type="button" disabled={(unitTypes.length === 0 || rows.some((row) => row.id === null))} onClick={() => setRows((r) => [...r, makeNewRow()])}
@@ -294,7 +268,7 @@ export function ExpectedDeliverySection({ opportunityId, deliveries, unitTypes, 
           <div className="divide-y divide-gray-100">
             <div className={rowGrid + " bg-gray-50 py-2 text-[11px] font-medium uppercase tracking-wide text-gray-600"}>
               <div className={fieldGrid}>
-                {["Type", "Product", "Qty", "T0 + mo.", "Date"].map((label) => (
+                {["Product", "Qty", "T0 + mo.", "Date"].map((label) => (
                   <span key={label} className="min-w-0 px-1">{label}</span>
                 ))}
               </div>

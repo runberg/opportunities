@@ -5,16 +5,16 @@ import { Button } from "@/shared/components/ui/button"
 import { Input } from "@/shared/components/ui/input"
 import { useAutoFocus } from "@/shared/lib/use-autofocus"
 
-type Client = { id: string; codeName: string; name?: string }
+export type ClientChoice = { id: string; codeName: string; name?: string }
 
-export function ClientWorkLink({ kind, workId, clientId, onSaved }: {
-  readonly kind: "opportunities" | "adhoc"
-  readonly workId: string
+export function ClientLinkPicker({ clientId, onSelect, onRemove, disabled }: {
   readonly clientId: string | null
-  readonly onSaved: () => void | Promise<void>
+  readonly onSelect: (client: ClientChoice) => void | Promise<void>
+  readonly onRemove: () => void | Promise<void>
+  readonly disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const [clients, setClients] = useState<Client[] | null>(null)
+  const [clients, setClients] = useState<ClientChoice[] | null>(null)
   const [query, setQuery] = useState("")
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -39,20 +39,11 @@ export function ClientWorkLink({ kind, workId, clientId, onSaved }: {
     }
   }
 
-  async function save(id: string, action: "link" | "unlink") {
+  async function save(action: () => void | Promise<void>) {
     setSaving(true)
     setError("")
     try {
-      const response = await fetch(`/api/clients/${id}/work`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, workId, expectedClientId: clientId, action }),
-      })
-      if (!response.ok) {
-        const result = await response.json().catch(() => ({}))
-        throw new Error(result.error ?? "Could not update the client link.")
-      }
-      await onSaved()
+      await action()
       setOpen(false)
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not update the client link.")
@@ -69,7 +60,7 @@ export function ClientWorkLink({ kind, workId, clientId, onSaved }: {
   return (
     <div className="mt-1">
       <Button size="sm" variant="ghost" aria-expanded={open}
-        disabled={saving || loading} onClick={() => open ? setOpen(false) : void openPicker()}>{label}</Button>
+        disabled={disabled || saving || loading} onClick={() => open ? setOpen(false) : void openPicker()}>{label}</Button>
       {open && (
         <div className="mt-1 space-y-2 rounded-lg border border-gray-600 bg-gray-800 p-3" aria-label={label} role="group">
           <Input ref={searchRef} aria-label="Search clients" placeholder="Search by code name or real name"
@@ -86,7 +77,7 @@ export function ClientWorkLink({ kind, workId, clientId, onSaved }: {
               {visible.map((client) => (
                 <li key={client.id}>
                   <Button variant="ghost" size="sm" title={client.name}
-                    disabled={saving || client.id === clientId} onClick={() => void save(client.id, "link")}>
+                    disabled={disabled || saving || client.id === clientId} onClick={() => void save(() => onSelect(client))}>
                     {client.codeName}{client.id === clientId && " (current)"}
                   </Button>
                 </li>
@@ -95,11 +86,34 @@ export function ClientWorkLink({ kind, workId, clientId, onSaved }: {
           )}
           {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
           <div className="flex gap-2">
-            {clientId && <Button size="sm" variant="danger" disabled={saving} onClick={() => void save(clientId, "unlink")}>Remove link</Button>}
+            {clientId && <Button size="sm" variant="danger" disabled={disabled || saving} onClick={() => void save(onRemove)}>Remove link</Button>}
             <Button size="sm" variant="ghost" disabled={saving || loading} onClick={() => setOpen(false)}>Cancel</Button>
           </div>
         </div>
       )}
     </div>
   )
+}
+
+export function ClientWorkLink({ kind, workId, clientId, onSaved }: {
+  readonly kind: "opportunities" | "adhoc"
+  readonly workId: string
+  readonly clientId: string | null
+  readonly onSaved: () => void | Promise<void>
+}) {
+  async function updateLink(id: string, action: "link" | "unlink") {
+    const response = await fetch(`/api/clients/${id}/work`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, workId, expectedClientId: clientId, action }),
+    })
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}))
+      throw new Error(result.error ?? "Could not update the client link.")
+    }
+    await onSaved()
+  }
+
+  return <ClientLinkPicker clientId={clientId} onSelect={(client) => updateLink(client.id, "link")}
+    onRemove={() => clientId ? updateLink(clientId, "unlink") : undefined} />
 }

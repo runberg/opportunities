@@ -5,18 +5,98 @@ import { PageHeader } from "@/shared/components/layout/page-header"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { OpportunityModal } from "@/modules/opportunities/components/opportunity-modal"
+import { StatusBadge } from "@/modules/opportunities/components/status-badge"
 import { DeliverableModal } from "@/modules/adhoc/components/deliverable-modal"
+import { DELIVERABLE_STATUS_BADGE, DELIVERABLE_STATUS_LABEL } from "@/modules/adhoc/constants"
 import { useState } from "react"
 import { ActivitySourceLabel, type ActivitySource } from "@/shared/components/ui/log-section"
 import { Button } from "@/shared/components/ui/button"
-import { formatDateTime } from "@/shared/lib/utils"
+import { SortableHeader, sortRows, type SortDir } from "@/shared/components/ui/sortable-header"
+import { formatCalendarDate, formatDateTime, STATUS_LABELS } from "@/shared/lib/utils"
 import type { WorkKind } from "../validation"
 import type { WorkPreset } from "./clients-list"
 import { ClientForm, clientRequest, CommunicationForm } from "./client-forms"
 import { WorkPicker } from "./work-picker"
 
 export type LinkedWork = {
-  id: string; kind: WorkKind; title: string; internalId: string | null; href: string; canUnlink: boolean; archived: boolean
+  id: string; title: string; internalId: string | null; href: string; canUnlink: boolean; archived: boolean; status: string
+} & (
+  | { kind: "opportunities"; product: string | null; requestDate: string | null }
+  | { kind: "adhoc"; agreement: string; createdAt: string }
+)
+
+function LinkedWorkTable({ kind, rows, onUnlink }: {
+  readonly kind: WorkKind
+  readonly rows: LinkedWork[]
+  readonly onUnlink: (item: LinkedWork) => void
+}) {
+  const [sort, setSort] = useState<{ key: string; dir: SortDir }>({ key: "title", dir: "asc" })
+  if (!rows.length) return null
+
+  const isOpportunity = kind === "opportunities"
+  const showActions = rows.some((item) => item.canUnlink)
+  const columns = [
+    { label: "ID", key: "internalId" },
+    { label: "Title", key: "title" },
+    { label: isOpportunity ? "Product" : "Agreement", key: "detail" },
+    { label: isOpportunity ? "Request date" : "Created date", key: "date" },
+    { label: "Status", key: "statusLabel" },
+  ]
+  const tableRows = rows.map((item) => {
+    const status = item.archived ? "ARCHIVED" : item.status
+    const labels = item.kind === "opportunities" ? STATUS_LABELS : DELIVERABLE_STATUS_LABEL
+    return {
+      ...item,
+      status,
+      statusLabel: labels[status] ?? status,
+      detail: item.kind === "opportunities" ? item.product || null : item.agreement,
+      date: item.kind === "opportunities" ? item.requestDate : item.createdAt,
+    }
+  })
+
+  return (
+    <div className="space-y-2">
+      <h3 className="font-semibold">{isOpportunity ? "Opportunities" : "Ad Hoc packages"}</h3>
+      <div className="overflow-x-auto rounded-lg border border-gray-200">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-600">
+            <tr>
+              {columns.map(({ label, key }) => (
+                <SortableHeader key={key} label={label} sortKey={key} currentSort={sort.key} currentDir={sort.dir}
+                  onSort={(key, dir) => setSort({ key, dir })} className="whitespace-nowrap" />
+              ))}
+              {showActions && <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {sortRows(tableRows, sort.key, sort.dir).map((item) => {
+              const { status, date } = item
+              return (
+                <tr key={item.id} className="hover:bg-gray-50">
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-gray-500">{item.internalId ?? "—"}</td>
+                  <td className="min-w-40 px-4 py-3">
+                    <Link href={item.href} scroll={false} className="font-medium text-blue-700 hover:underline">{item.title}</Link>
+                  </td>
+                  <td className="min-w-32 px-4 py-3 text-gray-600">{item.detail ?? "—"}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-gray-600">{date ? <time dateTime={date}>{formatCalendarDate(date)}</time> : "—"}</td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {item.kind === "opportunities" ? <StatusBadge status={status} /> : (
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${DELIVERABLE_STATUS_BADGE[status]}`}>
+                        {item.statusLabel}
+                      </span>
+                    )}
+                  </td>
+                  {showActions && <td className="px-4 py-3 text-right">
+                    {item.canUnlink && <Button variant="ghost" onClick={() => onUnlink(item)}>Unlink</Button>}
+                  </td>}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
 }
 
 type ClientActivityItem = {
@@ -87,7 +167,13 @@ export function ClientDetail({
     }
   }
 
-  const opportunities = work.filter((item) => item.kind === "opportunities").length
+  const opportunityRows = work.filter((item) => item.kind === "opportunities")
+  const adhocRows = work.filter((item) => item.kind === "adhoc")
+  const opportunities = opportunityRows.length
+  function confirmUnlink(item: LinkedWork) {
+    setConfirm(item)
+    setError("")
+  }
   const communications: ClientActivityItem[] = client.communications.map((entry) => ({
     id: `client-communication-${entry.id}`,
     content: entry.summary,
@@ -135,20 +221,10 @@ export function ClientDetail({
         {picker && <WorkPicker key={picker} clientId={client.id} codeName={client.codeName}
           kind={picker} preset={preset?.kind === picker ? preset : undefined} onClose={closePicker} />}
         {work.length ? (
-          <ul className="divide-y divide-gray-100">
-            {work.map((item) => (
-              <li key={`${item.kind}-${item.id}`} className="py-2 flex items-center justify-between gap-4">
-                <div className="text-sm">
-                  <Link href={item.href} scroll={false} className="font-medium text-blue-700 hover:underline">{item.title}</Link>
-                  <p className="mt-1 text-gray-500">
-                    {item.kind === "opportunities" ? "Opportunity" : "Ad Hoc package"}
-                    {item.internalId && ` · ${item.internalId}`}{item.archived && " · Archived"}
-                  </p>
-                </div>
-                {item.canUnlink && <Button variant="ghost" onClick={() => { setConfirm(item); setError("") }}>Unlink</Button>}
-              </li>
-            ))}
-          </ul>
+          <>
+            <LinkedWorkTable kind="opportunities" rows={opportunityRows} onUnlink={confirmUnlink} />
+            <LinkedWorkTable kind="adhoc" rows={adhocRows} onUnlink={confirmUnlink} />
+          </>
         ) : <p className="text-sm text-gray-500">No linked work to show.</p>}
       </Panel>
 

@@ -37,10 +37,16 @@ export async function getClient(session: Session, id: string) {
 
   const [opportunities, adhoc, communications] = await Promise.all([
     hasSectionAccess(session, "opportunities", "READ_ONLY")
-      ? db.opportunity.findMany({ where: { clientId: id }, select: { ...workSelect, comments: humanComments }, orderBy: { title: "asc" } }) : [],
+      ? db.opportunity.findMany({
+        where: { clientId: id },
+        select: { ...workSelect, product: true, rfqDate: true, elRequestedDate: true, comments: humanComments },
+        orderBy: { title: "asc" },
+      }) : [],
     hasSectionAccess(session, "adhoc", "READ_ONLY")
       ? db.adhocDeliverable.findMany({
-        where: { clientId: id }, select: { ...workSelect, agreementId: true, comments: humanComments }, orderBy: { title: "asc" },
+        where: { clientId: id },
+        select: { ...workSelect, agreementId: true, agreement: { select: { title: true } }, createdAt: true, comments: humanComments },
+        orderBy: { title: "asc" },
       }) : [],
     canWrite ? listClientCommunications(id) : [],
   ])

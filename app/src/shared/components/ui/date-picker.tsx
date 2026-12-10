@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
-import { cn } from "@/shared/lib/utils"
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
+import { cn, formatCalendarDate } from "@/shared/lib/utils"
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -18,6 +18,10 @@ interface DatePickerProps {
   readonly disabled?: boolean
   readonly clearable?: boolean
   readonly placeholder?: string
+  readonly label?: string
+  readonly showIcon?: boolean
+  readonly align?: "start" | "end"
+  readonly variant?: "compact" | "field"
   readonly triggerClassName?: string
   readonly className?: string
 }
@@ -36,11 +40,16 @@ export function DatePicker({
   disabled,
   clearable = true,
   placeholder = "Select date",
+  label = "Date",
+  showIcon = false,
+  align = "start",
+  variant = "compact",
   triggerClassName,
   className,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   const today = new Date()
   const parsed = value ? new Date(`${value}T00:00:00`) : null
@@ -82,7 +91,12 @@ export function DatePicker({
     if (min && iso < min) return
     if (max && iso > max) return
     onChange(iso)
+    closeCalendar()
+  }
+
+  function closeCalendar() {
     setOpen(false)
+    triggerRef.current?.focus()
   }
 
   function isOutOfRange(day: number) {
@@ -117,12 +131,11 @@ export function DatePicker({
   for (let d = 1; d <= daysInMonth; d++) cells.push({ key: `day-${d}`, day: d })
   while (cells.length % 7 !== 0) cells.push({ key: `pad-e-${cells.length}`, day: null })
 
-  const displayValue = parsed
-    ? parsed.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
-    : ""
+  const displayValue = parsed ? formatCalendarDate(value) : ""
 
   function spanClass(): string {
     if (triggerClassName) return displayValue ? "" : "opacity-60"
+    if (variant === "field") return displayValue ? "text-gray-900" : "text-gray-500"
     return displayValue ? "text-gray-100" : "text-gray-500"
   }
 
@@ -130,25 +143,37 @@ export function DatePicker({
     "w-full flex items-center px-2.5 py-1.5 border border-gray-600 rounded-lg bg-gray-800 " +
     "text-left focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50 " +
     "hover:border-gray-500 transition-colors"
+  const fieldTriggerCls =
+    "flex w-full items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-left text-gray-900 " +
+    "focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
 
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
+    <div ref={containerRef} className={cn("relative min-w-0", className)} onKeyDown={(event) => {
+      if (event.key !== "Escape" || !open || disabled) return
+      event.stopPropagation()
+      closeCalendar()
+    }}>
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
+        aria-expanded={open && !disabled}
+        aria-label={label + (displayValue ? ", " + displayValue : "")}
         onClick={() => { if (!disabled) setOpen((o) => !o) }}
-        className={triggerClassName ?? defaultTriggerCls}
+        className={triggerClassName ?? (variant === "field" ? fieldTriggerCls : defaultTriggerCls)}
       >
-        <span className={cn("flex-1 text-xs", spanClass())}>
+        <span className={cn("min-w-0 flex-1 truncate", variant === "field" ? "text-sm" : "text-xs", spanClass())}>
           {displayValue || placeholder}
         </span>
+        {showIcon && <CalendarDays size={15} aria-hidden="true" className="ml-2 shrink-0 text-gray-500" />}
       </button>
 
       {open && !disabled && (
-        <div className="absolute z-[100] mt-1 w-[17rem] bg-gray-800 border border-gray-700 rounded-xl shadow-xl p-3">
+        <div className={cn("absolute z-[100] mt-1 w-[17rem] max-w-[calc(100vw-2rem)] bg-gray-800 border border-gray-700 rounded-xl shadow-xl p-3", align === "end" && "right-0")}>
           <div className="flex items-center justify-between mb-2">
             <button
               type="button"
+              aria-label="Previous month"
               onClick={prevMonth}
               className="p-1 rounded-lg hover:bg-gray-700 text-gray-300 transition-colors"
             >
@@ -159,6 +184,7 @@ export function DatePicker({
             </span>
             <button
               type="button"
+              aria-label="Next month"
               onClick={nextMonth}
               className="p-1 rounded-lg hover:bg-gray-700 text-gray-300 transition-colors"
             >
@@ -182,6 +208,8 @@ export function DatePicker({
                 <button
                   key={key}
                   type="button"
+                  aria-label={formatCalendarDate(toISO(viewYear, viewMonth, day))}
+                  aria-pressed={isSelected(day)}
                   onClick={() => selectDay(day)}
                   disabled={isOutOfRange(day)}
                   className={cn("h-8 w-full rounded-lg text-xs transition-colors", dayClass(day))}
@@ -196,7 +224,7 @@ export function DatePicker({
             <div className="mt-2 pt-2 border-t border-gray-700">
               <button
                 type="button"
-                onClick={() => { onChange(""); setOpen(false) }}
+                onClick={() => { onChange(""); closeCalendar() }}
                 className="w-full text-xs text-gray-400 hover:text-gray-200 py-0.5 transition-colors"
               >
                 Clear date

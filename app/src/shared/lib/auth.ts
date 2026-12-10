@@ -18,29 +18,29 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null
+        const email = credentials?.email?.trim().toLowerCase()
+        if (!email || !credentials?.password) return null
 
-        const key = credentials.email.toLowerCase()
-        const { allowed, retryAfterSeconds } = checkRateLimit(key)
+        const { allowed, retryAfterSeconds } = checkRateLimit(email)
         if (!allowed) {
           const minutes = Math.ceil((retryAfterSeconds ?? 900) / 60)
           throw new Error(`Too many failed attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`)
         }
 
         const user = await db.user.findUnique({
-          where: { email: credentials.email },
+          where: { email },
           select: { id: true, name: true, email: true, password: true, credentialVersion: true, temporaryPasswordExpiresAt: true, role: true, active: true, opportunitiesAccess: true, adhocAccess: true, inventoryAccess: true, clientsAccess: true },
         })
 
         if (!user?.active) {
-          recordFailure(key)
+          recordFailure(email)
           return null
         }
 
         const valid = await bcrypt.compare(credentials.password, user.password)
         if (!valid || (user.temporaryPasswordExpiresAt && user.temporaryPasswordExpiresAt <= new Date()) ||
           (credentials.password === "change_me" && user.email !== process.env.ADMIN_EMAIL)) {
-          recordFailure(key)
+          recordFailure(email)
           return null
         }
 
@@ -50,7 +50,7 @@ export const authOptions: NextAuthOptions = {
         })
         if (!signedIn.count) return null
 
-        clearAttempts(key)
+        clearAttempts(email)
         return {
           id: user.id,
           credentialVersion: user.credentialVersion,

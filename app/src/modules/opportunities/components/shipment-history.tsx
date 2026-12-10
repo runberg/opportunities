@@ -3,16 +3,16 @@
 import { useState } from "react"
 import { Plus, ChevronRight } from "lucide-react"
 import { Button } from "@/shared/components/ui/button"
+import { DatePicker } from "@/shared/components/ui/date-picker"
 import { FileDropZone } from "@/shared/components/ui/file-drop-zone"
 import { FileTypeIcon } from "@/shared/components/ui/file-type-icon"
 import { FileViewerModals } from "@/shared/components/ui/file-viewer-modals"
 import { Input } from "@/shared/components/ui/input"
 import { DELIVERY_NOTE_MIMES } from "@/shared/lib/file-types"
 import { useFileViewer } from "@/shared/lib/use-file-viewer"
-import { todayISO } from "@/shared/lib/utils"
+import { formatCalendarDate, todayISO, toDateString } from "@/shared/lib/utils"
 import type { DeliveryLine } from "../deliveries/types"
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" })
 const accept = ".pdf,.docx,.xls,.xlsx"
 
 type Shipment = DeliveryLine["shipments"][number]
@@ -25,6 +25,7 @@ function ShipmentForm({ endpoint, remaining, shipment, onClose, onSaved }: {
   readonly onSaved: () => void
 }) {
   const attachOnly = remaining === undefined
+  const [deliveredOn, setDeliveredOn] = useState(() => toDateString(shipment?.deliveredOn) || todayISO())
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -42,6 +43,7 @@ function ShipmentForm({ endpoint, remaining, shipment, onClose, onSaved }: {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    if (!attachOnly) form.set("deliveredOn", deliveredOn)
     if (file) form.set("file", file)
     setSaving(true)
     setError("")
@@ -71,10 +73,11 @@ function ShipmentForm({ endpoint, remaining, shipment, onClose, onSaved }: {
                 <Input name="quantity" type="number" min={1} max={remaining} step={1} defaultValue={shipment?.quantity ?? remaining}
                   className="mt-1" required />
               </label>
-              <label className="block text-xs font-medium text-gray-700">
+              <div className="text-xs font-medium text-gray-700">
                 Delivery date
-                <Input name="deliveredOn" type="date" defaultValue={shipment?.deliveredOn.slice(0, 10) ?? todayISO()} className="mt-1" required />
-              </label>
+                <DatePicker value={deliveredOn} onChange={setDeliveredOn} label="Delivery date" variant="field"
+                  clearable={false} showIcon align="end" disabled={saving} className="mt-1" />
+              </div>
             </div>
             <label className="block text-xs font-medium text-gray-700">
               Comment (optional)
@@ -150,7 +153,7 @@ export function ShipmentHistory({ delivery, opportunityId, remaining, isReadOnly
     <div>
       <div className={rowClassName}>
         {summary}
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 empty:hidden">
+        <div className="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap empty:hidden">
           {delivery.shipments.length > 0 && (
             <button type="button" aria-expanded={expanded} aria-controls={`shipments-${delivery.id}`}
               aria-label={`View shipments, ${delivery.quantity - remaining} of ${delivery.quantity} delivered`} title="View shipments"
@@ -177,7 +180,7 @@ export function ShipmentHistory({ delivery, opportunityId, remaining, isReadOnly
             return (
               <li key={id} className="space-y-1 py-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  <p className="font-medium text-gray-900 dark:text-slate-200">{quantity} delivered <span className="font-normal text-gray-600 dark:text-slate-400">· {dateFormat.format(new Date(deliveredOn))}</span></p>
+                  <p className="font-medium text-gray-900 dark:text-slate-200">{quantity} delivered <span className="font-normal text-gray-600 dark:text-slate-400">· {formatCalendarDate(deliveredOn)}</span></p>
                   {originalName && mimeType ? (
                     <button type="button" className="inline-flex min-w-0 max-w-full items-center gap-1 text-blue-700 hover:underline dark:text-blue-300"
                       onClick={() => viewers.openViewer({ id, displayName: originalName, mimeType })}>

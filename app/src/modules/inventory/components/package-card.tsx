@@ -34,6 +34,7 @@ export function PackageCard({ pkg, isReadOnly, isAdmin, onRefresh, onEditPackage
   const [error, setError] = useState("")
   const viewers = useFileViewer()
   const newProductRef = useAutoFocus<HTMLInputElement>()
+  const comment = pkg.comment?.trim()
 
   async function addItem() {
     try {
@@ -85,7 +86,7 @@ export function PackageCard({ pkg, isReadOnly, isAdmin, onRefresh, onEditPackage
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-gray-900 truncate">{pkg.name}</h2>
-          <p className="text-xs text-gray-500 mt-0.5">{pkg.createdBy.name} · {pkg.items.length} item{pkg.items.length === 1 ? "" : "s"}</p>
+          {comment && <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-gray-500">{comment}</p>}
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -154,10 +155,6 @@ export function PackageCard({ pkg, isReadOnly, isAdmin, onRefresh, onEditPackage
             )}
           </div>
           {pkg.adhocDeliverable && <AdhocWorkPackageLink workPackage={pkg.adhocDeliverable} />}
-          <div>
-            <p className="text-xs text-gray-400">Comments</p>
-            <p className="text-sm text-gray-700 whitespace-pre-wrap">{pkg.comment || "—"}</p>
-          </div>
         </div>
       )}
 

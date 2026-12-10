@@ -1,3 +1,4 @@
+import { ClientConflict, clientTransaction } from "@/modules/clients/data"
 import { NextRequest, NextResponse } from "next/server"
 import { deleteOpportunitiesWithDeliveryNotes, deliveryErrorResponse } from "@/modules/opportunities/deliveries/server"
 import { db } from "@/shared/lib/db"
@@ -10,7 +11,8 @@ import { writeLog } from "@/shared/lib/system-log"
 const createSchema = z.object({
   internalId: z.string().optional(),
   title: z.string().min(1),
-  customer: z.string().min(1),
+  customer: z.string().trim().min(1).optional(),
+  clientId: z.string().trim().min(1).optional(),
   reference: z.string().optional(),
   projectCode: z.string().regex(PROJECT_CODE_REGEX, "Project code must be up to 6 digits").optional(),
   rfqDate: z.union([z.iso.date(), z.literal("")]).optional(),
@@ -19,7 +21,7 @@ const createSchema = z.object({
   status: z.nativeEnum(OpportunityStatus).optional(),
   waitingOn: z.nativeEnum(WaitingOn).optional(),
   description: z.string().optional(),
-})
+}).refine((data) => Boolean(data.clientId || data.customer))
 
 export async function GET(req: NextRequest) {
   const { session, error } = await requireSession()
@@ -130,39 +132,40 @@ export async function POST(req: NextRequest) {
   if (!hasSectionAccess(session, "opportunities", "FULL"))
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
 
-  const body = await req.json()
+  const body = await req.json().catch(() => null)
   const parsed = createSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid input" }, { status: 400 })
   }
 
-  const { internalId, title, customer, reference, projectCode, rfqDate, quoteSentDate, product, status, waitingOn, description } =
+  const { internalId, title, customer, clientId, reference, projectCode, rfqDate, quoteSentDate, product, status, waitingOn, description } =
     parsed.data
 
+  if (clientId && !hasSectionAccess(session, "clients", "FULL")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
+
   try {
-    const opportunity = await db.opportunity.create({
-      data: {
-        internalId: internalId || null,
-        title,
-        customer,
-        reference: reference || null,
-        projectCode: projectCode || null,
-        rfqDate: status !== "NEW" && rfqDate ? new Date(rfqDate) : null,
-        quoteSentDate: status !== "NEW" && quoteSentDate ? new Date(quoteSentDate) : null,
-        product: product || null,
-        status: status ?? "RFQ_RECEIVED",
-        waitingOn: waitingOn ?? "INTERNAL",
-        description: description || null,
-        createdById: session.user.id,
-      },
-    })
-    await db.comment.create({
-      data: {
-        content: "Opportunity created",
-        system: true,
-        opportunityId: opportunity.id,
-        authorId: session.user.id,
-      },
+    const opportunity = await clientTransaction(async (tx) => {
+      const client = clientId ? await tx.client.findUniqueOrThrow({ where: { id: clientId }, select: { codeName: true } }) : null
+      return tx.opportunity.create({
+        data: {
+          internalId: internalId || null,
+          title,
+          customer: client?.codeName ?? customer!,
+          clientId,
+          reference: reference || null,
+          projectCode: projectCode || null,
+          rfqDate: status !== "NEW" && rfqDate ? new Date(rfqDate) : null,
+          quoteSentDate: status !== "NEW" && quoteSentDate ? new Date(quoteSentDate) : null,
+          product: product || null,
+          status: status ?? "RFQ_RECEIVED",
+          waitingOn: waitingOn ?? "INTERNAL",
+          description: description || null,
+          createdById: session.user.id,
+          comments: { create: { content: "Opportunity created", system: true, authorId: session.user.id } },
+        },
+      })
     })
     await writeLog({
       type: "OPPORTUNITY_CREATED",
@@ -170,10 +173,15 @@ export async function POST(req: NextRequest) {
       userId: session.user.id,
       opportunityId: opportunity.id,
     })
+    if (clientId) await writeLog({
+      type: "CLIENT_UPDATED", message: "Linked work to client " + JSON.stringify(opportunity.customer),
+      userId: session.user.id, opportunityId: opportunity.id,
+    })
     return NextResponse.json(opportunity, { status: 201 })
   } catch (err: unknown) {
-    console.error("Create opportunity error:", err)
+    if (err instanceof ClientConflict) return NextResponse.json({ error: err.message }, { status: 409 })
     const code = (err as { code?: string })?.code
+    if (clientId && code === "P2025") return NextResponse.json({ error: "The selected client no longer exists." }, { status: 404 })
     if (code === "P2003") {
       return NextResponse.json(
         { error: "Session expired — please sign out and sign back in." },

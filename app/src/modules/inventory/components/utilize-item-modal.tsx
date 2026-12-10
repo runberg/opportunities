@@ -1,6 +1,5 @@
 "use client"
 
-import { AdhocPicker } from "./adhoc-link"
 import { useEffect, useState } from "react"
 import { Dialog } from "@/shared/components/ui/dialog"
 import { Button } from "@/shared/components/ui/button"
@@ -11,7 +10,7 @@ import { FileDropZone } from "@/shared/components/ui/file-drop-zone"
 import { useDropZone } from "@/shared/lib/use-drop-zone"
 import { useAutoFocus } from "@/shared/lib/use-autofocus"
 import { cn, isOpportunitySigned, todayISO } from "@/shared/lib/utils"
-import { OpportunityPicker } from "./opportunity-picker"
+import { appendWorkLinks, existingWorkLinks, InventoryWorkPicker, type InventoryWorkLink } from "./work-picker"
 import type { AllocationStatus, ItemRow, UtilizationRow } from "./inventory-client"
 
 type Props = {
@@ -23,14 +22,12 @@ type Props = {
 
 export function UtilizeItemModal({ item, utilization, onClose, onSaved }: Props) {
   const editing = !!utilization
-  const [adhocLink, setAdhocLink] = useState<{ id: string; title: string } | null>(null)
+  const [workLinks, setWorkLinks] = useState<InventoryWorkLink[]>([])
   const [quantity, setQuantity] = useState("")
   const [date, setDate] = useState(todayISO())
   const [comment, setComment] = useState("")
   const [displayName, setDisplayName] = useState("")
   const [file, setFile] = useState<File | null>(null)
-  const [opportunityId, setOpportunityId] = useState<string | null>(null)
-  const [opportunityLabel, setOpportunityLabel] = useState<string | null>(null)
   const [allocationStatus, setAllocationStatus] = useState<AllocationStatus>("RESERVED")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
@@ -45,9 +42,7 @@ export function UtilizeItemModal({ item, utilization, onClose, onSaved }: Props)
     setComment(utilization?.comment ?? "")
     setDisplayName(utilization?.displayName ?? "")
     setFile(null)
-    setAdhocLink(utilization?.adhocDeliverable ?? null)
-    setOpportunityId(utilization?.opportunity?.id ?? null)
-    setOpportunityLabel(utilization?.opportunity ? `${utilization.opportunity.title} — ${utilization.opportunity.customer}` : null)
+    setWorkLinks(existingWorkLinks(utilization))
     setAllocationStatus(utilization?.allocationStatus ?? "RESERVED")
     setError("")
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,8 +74,7 @@ export function UtilizeItemModal({ item, utilization, onClose, onSaved }: Props)
     fd.append("date", date)
     fd.append("comment", comment.trim())
     fd.append("displayName", displayName.trim())
-    fd.append("adhocDeliverableId", adhocLink?.id ?? "")
-    fd.append("opportunityId", opportunityId ?? "")
+    appendWorkLinks(fd, workLinks)
     fd.append("allocationStatus", allocationStatus)
     if (file) fd.append("file", file)
 
@@ -132,19 +126,12 @@ export function UtilizeItemModal({ item, utilization, onClose, onSaved }: Props)
           <Label htmlFor="util-date">Date *</Label>
           <DatePicker value={date} onChange={setDate} clearable={false} />
         </div>
-        <AdhocPicker id="util-adhoc" value={adhocLink} onChange={setAdhocLink} />
-        <div>
-          <Label htmlFor="util-opportunity">Opportunity <span className="font-normal text-gray-500">(optional)</span></Label>
-          <OpportunityPicker
-            value={opportunityId}
-            label={opportunityLabel}
-            onChange={(o) => {
-              setOpportunityId(o?.id ?? null)
-              setOpportunityLabel(o ? `${o.title} — ${o.customer}` : null)
-              if (o) setAllocationStatus(isOpportunitySigned(o.status) ? "ALLOCATED" : "RESERVED")
-            }}
-          />
-        </div>
+        <InventoryWorkPicker id="util-work" links={workLinks}
+          onSelect={(work) => {
+            setWorkLinks([work])
+            if (work.kind === "opportunities") setAllocationStatus(isOpportunitySigned(work.status) ? "ALLOCATED" : "RESERVED")
+          }}
+          onRemove={(work) => setWorkLinks((current) => current.filter((link) => link.kind !== work.kind))} />
         <div>
           <Label htmlFor="util-allocation-reserved">Allocation Status</Label>
           <div className="flex gap-2">
@@ -175,7 +162,7 @@ export function UtilizeItemModal({ item, utilization, onClose, onSaved }: Props)
             </button>
           </div>
           <p className="text-xs text-gray-500 mt-1">
-            {opportunityId
+            {workLinks.some((work) => work.kind === "opportunities")
               ? "Defaults from the linked opportunity's signed status — change it anytime."
               : "No opportunity linked, but you can still record whether this is reserved or allocated."}
           </p>

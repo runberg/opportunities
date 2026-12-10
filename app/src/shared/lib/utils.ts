@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import { format, formatDistanceToNow } from "date-fns"
+import { format, formatDistanceToNow, parseISO } from "date-fns"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -52,12 +52,24 @@ export function truncateFilename(name: string, maxLength = 32): string {
   return keep > 0 ? name.slice(0, keep) + "…" + ext : name.slice(0, maxLength - 1) + "…"
 }
 
+const dateDisplayPattern = "dd MMM yyyy"
+
 export function formatDate(date: Date | string): string {
-  return format(new Date(date), "dd MMM yyyy")
+  const value = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? parseISO(date) : new Date(date)
+  return format(value, dateDisplayPattern)
 }
 
-export function formatDateTime(date: Date | string): string {
-  return format(new Date(date), "dd MMM yyyy, HH:mm")
+/** Calendar fields retain the stored date regardless of the viewer’s time zone. */
+export function formatCalendarDate(date: Date | string): string {
+  return formatDate(toDateString(date))
+}
+
+export function formatCalendarMonth(month: string): string {
+  return format(parseISO(month), "MMM yyyy")
+}
+
+export function formatDateTime(date: Date | string, includeSeconds = false): string {
+  return format(new Date(date), dateDisplayPattern + (includeSeconds ? ", HH:mm:ss" : ", HH:mm"))
 }
 
 export function timeAgo(date: Date | string): string {

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { X } from "lucide-react"
 import { QUOTE_STATUSES, STATUS_LABELS, todayISO } from "@/shared/lib/utils"
+import { ClientLinkPicker, type ClientChoice } from "@/shared/components/clients/client-work-link"
 import { Button } from "@/shared/components/ui/button"
 import { FormField } from "@/shared/components/ui/form-field"
 import { DatePicker } from "@/shared/components/ui/date-picker"
@@ -10,6 +11,7 @@ import { useAutoFocus } from "@/shared/lib/use-autofocus"
 import { FORM_INPUT_CLS, FORM_TEXTAREA_CLS } from "@/shared/components/ui/form-styles"
 
 interface NewOpportunityModalProps {
+  readonly canLinkClient: boolean
   readonly onClose: () => void
   readonly onCreated: (newId: string) => void
 }
@@ -26,7 +28,7 @@ interface NewForm {
   description: string
 }
 
-export function NewOpportunityModal({ onClose, onCreated }: NewOpportunityModalProps) {
+export function NewOpportunityModal({ canLinkClient, onClose, onCreated }: NewOpportunityModalProps) {
   const [form, setForm] = useState<NewForm>({
     title: "",
     status: "RFQ_RECEIVED",
@@ -38,8 +40,10 @@ export function NewOpportunityModal({ onClose, onCreated }: NewOpportunityModalP
     rfqDate: todayISO(),
     description: "",
   })
+  const [client, setClient] = useState<ClientChoice | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
+  const canCreate = Boolean(form.title.trim() && (client || form.customer.trim()))
   const titleRef = useAutoFocus<HTMLInputElement>()
 
   function setField(field: keyof NewForm, value: string) {
@@ -47,7 +51,7 @@ export function NewOpportunityModal({ onClose, onCreated }: NewOpportunityModalP
   }
 
   async function handleCreate() {
-    if (!form.title.trim() || !form.customer.trim()) return
+    if (!canCreate) return
     setSaving(true)
     setError("")
 
@@ -55,7 +59,7 @@ export function NewOpportunityModal({ onClose, onCreated }: NewOpportunityModalP
       const res = await fetch("/api/opportunities", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, rfqDate: form.status === "NEW" ? undefined : form.rfqDate }),
+        body: JSON.stringify({ ...form, ...(client && { clientId: client.id, customer: undefined }), rfqDate: form.status === "NEW" ? undefined : form.rfqDate }),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -158,12 +162,16 @@ export function NewOpportunityModal({ onClose, onCreated }: NewOpportunityModalP
             <div className="flex flex-col gap-4 mb-5">
               <FormField label="Customer" required>
                 <input
-                  value={form.customer}
+                  value={client?.codeName ?? form.customer}
+                  readOnly={Boolean(client)}
+                  aria-label="Customer"
                   onChange={(e) => setField("customer", e.target.value)}
                   placeholder="Customer name"
                   className={FORM_INPUT_CLS}
                   required
                 />
+                {canLinkClient && <ClientLinkPicker clientId={client?.id ?? null} onSelect={setClient}
+                  onRemove={() => setClient(null)} disabled={saving} />}
               </FormField>
 
               <FormField label="Product / Service">
@@ -205,7 +213,7 @@ export function NewOpportunityModal({ onClose, onCreated }: NewOpportunityModalP
             <div className="flex items-center gap-3 pt-5 border-t border-gray-100">
               <Button
                 onClick={handleCreate}
-                disabled={saving || !form.title.trim() || !form.customer.trim()}
+                disabled={saving || !canCreate}
               >
                 {saving ? "Creating…" : "Create Opportunity"}
               </Button>

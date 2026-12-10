@@ -22,7 +22,8 @@ const deliveryPlanFields = z.object({
 
 const legacyPlan = deliveryPlanFields.pick({ unitType: true, quantity: true, deliveryMonth: true, deliveryYear: true })
 export const deliveryPlanInput = z.union([
-  deliveryPlanFields.omit({ deliveryMonth: true, deliveryYear: true }).partial({ overrideDate: true, unitType: true, unitTypeId: true }).strict()
+  deliveryPlanFields.omit({ deliveryMonth: true, deliveryYear: true })
+    .partial({ deliveryType: true, overrideDate: true, unitType: true, unitTypeId: true }).strict()
     .refine((data) => Boolean(data.unitTypeId || data.unitType)),
   legacyPlan.strict(),
 ])

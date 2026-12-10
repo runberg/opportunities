@@ -1,5 +1,6 @@
 "use client"
 
+import { formatCalendarDate, formatCalendarMonth } from "@/shared/lib/utils"
 import { Panel } from "@/shared/components/ui/panel"
 import { useRef, useState } from "react"
 import Link from "next/link"
@@ -9,17 +10,15 @@ import { Dialog } from "@/shared/components/ui/dialog"
 import { DELIVERY_TYPE_LABELS } from "../deliveries/types"
 import type { OverviewLine, TimelineRow } from "../deliveries/overview"
 
-const monthFormatter = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })
-const dateFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
 const numberFormatter = new Intl.NumberFormat("en-GB")
 const milestoneTones = { FAT: "bg-blue-100 text-blue-800", SAT: "bg-violet-100 text-violet-700", HANDOVER: "bg-emerald-100 text-emerald-700" }
 
 function monthLabel(month: string) {
-  return monthFormatter.format(new Date(month + "-01"))
+  return formatCalendarMonth(month)
 }
 
 function dateLabel(date: string) {
-  return date.length === 7 ? monthLabel(date) : dateFormatter.format(new Date(date))
+  return date.length === 7 ? monthLabel(date) : formatCalendarDate(date)
 }
 
 function plannedQuantity(lines: readonly OverviewLine[]) {

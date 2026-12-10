@@ -4,7 +4,7 @@ import { Panel } from "@/shared/components/ui/panel"
 import { useState } from "react"
 import type { SystemLogType } from "@prisma/client"
 import { useRouter, usePathname } from "next/navigation"
-import { cn } from "@/shared/lib/utils"
+import { cn, formatDateTime } from "@/shared/lib/utils"
 import { OpportunityModal } from "@/modules/opportunities/components/opportunity-modal"
 
 type LogType = SystemLogType
@@ -115,15 +115,6 @@ const GROUP_FILTER_VALUES: Record<string, string> = {
   Config: "CONFIG",
 }
 
-function formatTimestamp(iso: string) {
-  const d = new Date(iso)
-  return d.toLocaleString("en-GB", {
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-    hour12: false,
-  })
-}
-
 export function SystemLogClient({
   logs,
   total,
@@ -219,7 +210,7 @@ export function SystemLogClient({
                   )}
                 >
                   <td className="px-4 py-3 text-gray-400 text-xs whitespace-nowrap font-mono">
-                    {formatTimestamp(log.createdAt)}
+                    {formatDateTime(log.createdAt, true)}
                   </td>
                   <td className="px-4 py-3">
                     <span className={cn("inline-block px-2 py-0.5 rounded text-xs font-medium border", TYPE_COLORS[log.type])}>

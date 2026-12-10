@@ -2,6 +2,7 @@
 
 import { Panel } from "@/shared/components/ui/panel"
 import { DELIVERY_TYPE_LABELS, type DeliveryType } from "../../deliveries/types"
+import { formatCalendarMonth } from "@/shared/lib/utils"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { OpportunityModal } from "@/modules/opportunities/components/opportunity-modal"
@@ -22,7 +23,7 @@ export interface DeliveryPlanItem {
 }
 
 function monthLabel(month: number, year: number): string {
-  return new Date(year, month - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })
+  return formatCalendarMonth(year + "-" + String(month).padStart(2, "0"))
 }
 
 function groupByMonth(items: DeliveryPlanItem[]): { key: string; month: number; year: number; items: DeliveryPlanItem[] }[] {

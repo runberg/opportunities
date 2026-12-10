@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/shared/components/ui/button"
+import { DatePicker } from "@/shared/components/ui/date-picker"
 import { Input } from "@/shared/components/ui/input"
 import { Select } from "@/shared/components/ui/select"
 import { CHANNELS } from "../validation"
@@ -69,12 +70,13 @@ export function CommunicationForm({ clientId, onCancel }: { readonly clientId: s
   const router = useRouter()
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
+  const [communicationDate, setCommunicationDate] = useState("")
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const values = new FormData(event.currentTarget)
-    const date = new Date(String(values.get("communicatedAt")))
-    if (Number.isNaN(date.getTime())) {
+    const { communicatedTime, ...values } = Object.fromEntries(new FormData(event.currentTarget))
+    const date = new Date(communicationDate + "T" + String(communicatedTime ?? ""))
+    if (!communicationDate || Number.isNaN(date.getTime())) {
       setError("Enter the date and time of the communication.")
       return
     }
@@ -83,7 +85,7 @@ export function CommunicationForm({ clientId, onCancel }: { readonly clientId: s
     setError("")
     try {
       await clientRequest(`/api/clients/${clientId}/communications`, "POST", {
-        ...Object.fromEntries(values), communicatedAt: date.toISOString(),
+        ...values, communicatedAt: date.toISOString(),
       })
       onCancel()
       router.refresh()
@@ -97,9 +99,15 @@ export function CommunicationForm({ clientId, onCancel }: { readonly clientId: s
   return (
     <form onSubmit={submit} className="space-y-4 border border-gray-200 rounded-lg p-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-medium">Date and time
-          <Input name="communicatedAt" type="datetime-local" required />
-        </label>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <div className="space-y-1 text-sm font-medium">
+            <p>Date</p>
+            <DatePicker value={communicationDate} onChange={setCommunicationDate} label="Communication date" variant="field" showIcon />
+          </div>
+          <label className="block space-y-1 text-sm font-medium"><span>Time</span>
+            <Input name="communicatedTime" type="time" required />
+          </label>
+        </div>
         <label className="block text-sm font-medium">Channel
           <Select name="channel">{CHANNELS.map((option) => <option key={option}>{option}</option>)}</Select>
         </label>

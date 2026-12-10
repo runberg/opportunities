@@ -1,6 +1,5 @@
 "use client"
 
-import { AdhocPicker } from "./adhoc-link"
 import { useEffect, useState } from "react"
 import { X } from "lucide-react"
 import { Dialog } from "@/shared/components/ui/dialog"
@@ -12,7 +11,7 @@ import { FileDropZone } from "@/shared/components/ui/file-drop-zone"
 import { FileTypeIcon } from "@/shared/components/ui/file-type-icon"
 import { useDropZone } from "@/shared/lib/use-drop-zone"
 import { useAutoFocus } from "@/shared/lib/use-autofocus"
-import { OpportunityPicker } from "./opportunity-picker"
+import { appendWorkLinks, existingWorkLinks, InventoryWorkPicker, type InventoryWorkLink } from "./work-picker"
 import type { PackageRow } from "./inventory-client"
 
 type Props = {
@@ -23,11 +22,9 @@ type Props = {
 }
 
 export function PackageForm({ open, pkg, onClose, onSaved }: Props) {
-  const [adhocLink, setAdhocLink] = useState<{ id: string; title: string } | null>(null)
+  const [workLinks, setWorkLinks] = useState<InventoryWorkLink[]>([])
   const [name, setName] = useState("")
   const [comment, setComment] = useState("")
-  const [opportunityId, setOpportunityId] = useState<string | null>(null)
-  const [opportunityLabel, setOpportunityLabel] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [removeExistingFile, setRemoveExistingFile] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -42,9 +39,7 @@ export function PackageForm({ open, pkg, onClose, onSaved }: Props) {
   useEffect(() => {
     setName(pkg?.name ?? "")
     setComment(pkg?.comment ?? "")
-    setAdhocLink(pkg?.adhocDeliverable ?? null)
-    setOpportunityId(pkg?.opportunity?.id ?? null)
-    setOpportunityLabel(pkg?.opportunity ? `${pkg.opportunity.title} — ${pkg.opportunity.customer}` : null)
+    setWorkLinks(existingWorkLinks(pkg))
     setFile(null)
     setRemoveExistingFile(false)
     setError("")
@@ -71,8 +66,7 @@ export function PackageForm({ open, pkg, onClose, onSaved }: Props) {
     const fd = new FormData()
     fd.append("name", name.trim())
     fd.append("comment", comment.trim())
-    fd.append("adhocDeliverableId", adhocLink?.id ?? "")
-    fd.append("opportunityId", opportunityId ?? "")
+    appendWorkLinks(fd, workLinks)
     if (file) fd.append("file", file)
     if (removeExistingFile) fd.append("removeFile", "true")
 
@@ -104,16 +98,11 @@ export function PackageForm({ open, pkg, onClose, onSaved }: Props) {
             required
           />
         </div>
+        <InventoryWorkPicker id="pkg-work" links={workLinks} onSelect={(work) => setWorkLinks([work])}
+          onRemove={(work) => setWorkLinks((current) => current.filter((link) => link.kind !== work.kind))} />
         <div>
-          <Label htmlFor="pkg-opportunity">
-            Opportunity <span className="font-normal text-gray-500">(optional — link, attach a document, or both)</span>
-          </Label>
+          <Label>Document <span className="font-normal text-gray-500">(optional)</span></Label>
           <div className="space-y-2">
-            <OpportunityPicker
-              value={opportunityId}
-              label={opportunityLabel}
-              onChange={(o) => { setOpportunityId(o?.id ?? null); setOpportunityLabel(o ? `${o.title} — ${o.customer}` : null) }}
-            />
             {existingFile ? (
               <div className="flex items-center justify-between px-3 py-2 border border-gray-600 rounded-lg bg-gray-800 text-sm">
                 <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -146,7 +135,6 @@ export function PackageForm({ open, pkg, onClose, onSaved }: Props) {
             <p className="text-xs text-gray-500">EL, quote, or other document — Word (.docx), PDF, or Excel</p>
           </div>
         </div>
-        <AdhocPicker id="pkg-adhoc" value={adhocLink} onChange={setAdhocLink} />
         <div>
           <Label htmlFor="pkg-comment">Comments <span className="font-normal text-gray-500">(optional)</span></Label>
           <Textarea

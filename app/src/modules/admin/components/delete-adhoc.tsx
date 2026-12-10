@@ -4,7 +4,7 @@ import { Panel } from "@/shared/components/ui/panel"
 import { useState, useEffect, useCallback, type ReactNode } from "react"
 import { Trash2 } from "lucide-react"
 import { Dialog } from "@/shared/components/ui/dialog"
-import { toggleInSet } from "@/shared/lib/utils"
+import { formatDate, toggleInSet } from "@/shared/lib/utils"
 
 // ─── Row types ─────────────────────────────────────────────────────────────────
 
@@ -39,10 +39,6 @@ const DELIVERABLE_STATUS_LABEL: Record<string, string> = {
   PARTIALLY_APPROVED: "Partial",
   APPROVED: "Approved",
   DELIVERED: "Delivered",
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 function TablePlaceholder({ colSpan, message }: { readonly colSpan: number; readonly message: string }) {
