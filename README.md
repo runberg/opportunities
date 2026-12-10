@@ -90,10 +90,10 @@ Track stock as it is drawn down over the life of a project.
 - Admins can edit the welcome-email subject and body in **Admin → Email / SMTP**, using `{{email}}`, `{{password}}`, `{{loginUrl}}`, and `{{profileUrl}}`. Blank fields use the default template. Saved changes apply to emails queued afterwards.
 - New users receive a generated temporary password by email or from an admin. Users must change it after signing in. Email delivery requires enabled SMTP and a `NEXTAUTH_URL` that points to the application.
 - Users choose a notification level per module from their profile page (only visible when an admin has configured and enabled SMTP)
-- Three levels per module: **Off** (no emails), **Status changes only** (email when status changes), **All updates** (email on any change — field edits, documents, comments)
+- Three levels per module: **Off**, **Status changes only**, and **All updates**. Status-only emails cover workflow transitions and newly recorded opportunity milestones such as payment, FAT, and SAT. Recipients need access to the corresponding module.
 - Emails are sent individually per recipient — no group emails
 - Changes within a configurable window (default 15 minutes) are batched into a single email; the window resets on each new change
-- Actors never receive notifications for their own changes
+- Update emails go to other active subscribers with access to the module. The person who made the change is skipped.
 - Separate editable templates for Opportunities and Ad Hoc work packages, with placeholders: `{{title}}`, `{{internalId}}`, `{{customer}}`, `{{changes}}`, `{{link}}`
 
 ### UI

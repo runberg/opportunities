@@ -55,15 +55,16 @@ export interface NotificationEvent {
  * PendingNotification table (not memory) so a restart or deploy doesn't lose it; the email
  * worker calls flushDueNotifications() once the delay has passed.
  */
-export async function scheduleNotification(event: NotificationEvent): Promise<void> {
+export async function scheduleNotification(event: NotificationEvent, tx?: Prisma.TransactionClient): Promise<void> {
   if (event.changes.length === 0) return
 
-  const config = await db.smtpConfig.findUnique({ where: { id: "default" } })
+  const client = tx ?? db
+  const config = await client.smtpConfig.findUnique({ where: { id: "default" } })
   if (!config?.enabled) return
 
   const key = `${event.actorId}:${event.itemId}`
   const dueAt = new Date(Date.now() + config.notificationDelayMinutes * 60_000)
-  const upsert = () => db.pendingNotification.upsert({
+  const upsert = () => client.pendingNotification.upsert({
     where: { key },
     create: {
       key,
@@ -88,7 +89,7 @@ export async function scheduleNotification(event: NotificationEvent): Promise<vo
     await upsert()
   } catch (err: unknown) {
     // Two first changes racing on the same key: one create wins, the other becomes an update.
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") await upsert()
+    if (!tx && err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") await upsert()
     else throw err
   }
 }
@@ -189,8 +190,8 @@ async function buildEmails(entry: PendingNotification): Promise<OutboxEmail[]> {
       active: true,
       id: { not: entry.actorId },
       ...(isOpp
-        ? { opportunityNotifications: { not: "NONE" } }
-        : { adhocNotifications: { not: "NONE" } }),
+        ? { opportunityNotifications: { not: "NONE" }, OR: [{ role: "ADMIN" }, { opportunitiesAccess: { not: "NONE" } }] }
+        : { adhocNotifications: { not: "NONE" }, OR: [{ role: "ADMIN" }, { adhocAccess: { not: "NONE" } }] }),
     },
     select: { email: true, opportunityNotifications: true, adhocNotifications: true },
   })

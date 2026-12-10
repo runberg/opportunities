@@ -140,7 +140,7 @@ async function handleApprove(
   approverName: unknown,
   userId: string,
   currentLineItems: { amount: unknown }[],
-  deliverable: { title: string; partiallyApprovedAt: Date | null; approvedAt: Date | null }
+  deliverable: { title: string; status: AdhocDeliverableStatus; partiallyApprovedAt: Date | null; approvedAt: Date | null }
 ): Promise<NextResponse> {
   const amt = Number(rawAmount)
   if (rawAmount == null || Number.isNaN(amt) || amt < 0)
@@ -172,14 +172,14 @@ async function handleApprove(
     adhocDeliverableId: deliverableId,
   })
 
-  scheduleNotification({
+  await scheduleNotification({
     module: "adhoc",
     itemId: deliverableId,
     actorId: userId,
     title: deliverable.title,
     changes: [`Approved at ${amt.toFixed(2)}${partial}`],
-    statusChanges: [`Status → ${newStatus}`],
-  }).catch((err) => console.error("Failed to schedule notification:", err))
+    statusChanges: deliverable.status === newStatus ? [] : [`Status → ${newStatus}`],
+  }).catch(() => logNotificationFailure(deliverableId, userId))
 
   return NextResponse.json({ status: newStatus, approvedAmount: amt })
 }
@@ -213,25 +213,32 @@ export async function DELETE(
   return NextResponse.json({ ok: true })
 }
 
-async function handleRemoveApproval(deliverableId: string, title: string, userId: string): Promise<NextResponse> {
+function logNotificationFailure(deliverableId: string, userId: string) {
+  return writeLog({
+    type: "ADHOC_DELIVERABLE_UPDATED", message: "Could not queue work package notifications",
+    userId, adhocDeliverableId: deliverableId,
+  })
+}
+
+async function handleRemoveApproval(deliverableId: string, deliverable: { title: string; status: AdhocDeliverableStatus }, userId: string): Promise<NextResponse> {
   await db.adhocDeliverable.update({
     where: { id: deliverableId },
     data: { approvedAmount: 0, status: "NOT_APPROVED", approvedAt: null, partiallyApprovedAt: null },
   })
   await writeLog({
     type: "ADHOC_DELIVERABLE_UPDATED",
-    message: `"${title}" approval removed`,
+    message: `"${deliverable.title}" approval removed`,
     userId,
     adhocDeliverableId: deliverableId,
   })
-  scheduleNotification({
+  await scheduleNotification({
     module: "adhoc",
     itemId: deliverableId,
     actorId: userId,
-    title,
+    title: deliverable.title,
     changes: ["Approval removed"],
-    statusChanges: ["Status → NOT_APPROVED"],
-  }).catch((err) => console.error("Failed to schedule notification:", err))
+    statusChanges: deliverable.status === "NOT_APPROVED" ? [] : ["Status → NOT_APPROVED"],
+  }).catch(() => logNotificationFailure(deliverableId, userId))
   return NextResponse.json({ status: "NOT_APPROVED", approvedAmount: 0 })
 }
 
@@ -334,7 +341,7 @@ export async function PATCH(
     return handleApprove(id, body.approvedAmount, body.approverName, session.user.id, deliverable.lineItems, deliverable)
 
   if (body.removeApproval === true)
-    return handleRemoveApproval(id, deliverable.title, session.user.id)
+    return handleRemoveApproval(id, deliverable, session.user.id)
 
   const validationError = validateBody(body, deliverable.status)
   if (validationError) return NextResponse.json({ error: validationError }, { status: 400 })
@@ -364,14 +371,14 @@ export async function PATCH(
 
   if (changes.length > 0) {
     const statusChanges = changes.filter((c) => c.startsWith("status →"))
-    scheduleNotification({
+    await scheduleNotification({
       module: "adhoc",
       itemId: id,
       actorId: session.user.id,
       title: updated.title,
       changes,
       statusChanges,
-    }).catch((err) => console.error("Failed to schedule notification:", err))
+    }).catch(() => logNotificationFailure(id, session.user.id))
   }
 
   return NextResponse.json(updated)

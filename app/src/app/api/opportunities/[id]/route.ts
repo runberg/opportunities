@@ -129,21 +129,26 @@ function elRequestedMessage(status: OpportunityStatus, date: string): string {
     : `Quote skipped — EL requested (${date})`
 }
 
-function buildMilestoneEvents(existing: Opportunity, dates: DateFields): string[] {
+function buildMilestoneEvents(existing: Opportunity, dates: DateFields, firstOnly = false): string[] {
+  function changedMilestone(field: DateFieldKey) {
+    const previous = existing[field]
+    return dates[field] && (firstOnly ? !previous : dates[field] !== toDateString(previous))
+  }
+
   const events: string[] = []
-  if (dates.quoteSentDate && dates.quoteSentDate !== toDateString(existing.quoteSentDate))
+  if (changedMilestone("quoteSentDate"))
     events.push(`Quote marked as sent (${dates.quoteSentDate})`)
-  if (dates.elRequestedDate && dates.elRequestedDate !== toDateString(existing.elRequestedDate))
+  if (dates.elRequestedDate && changedMilestone("elRequestedDate"))
     events.push(elRequestedMessage(existing.status, dates.elRequestedDate))
-  if (dates.elCountersignedDate && dates.elCountersignedDate !== toDateString(existing.elCountersignedDate))
+  if (changedMilestone("elCountersignedDate"))
     events.push(`EL countersigned (${dates.elCountersignedDate})`)
-  if (dates.advancePaymentDate && dates.advancePaymentDate !== toDateString(existing.advancePaymentDate))
+  if (changedMilestone("advancePaymentDate"))
     events.push(`Advance payment confirmed (${dates.advancePaymentDate})`)
-  if (dates.fatPassedDate && dates.fatPassedDate !== toDateString(existing.fatPassedDate))
+  if (changedMilestone("fatPassedDate"))
     events.push(`FAT passed (${dates.fatPassedDate})`)
-  if (dates.satPassedDate && dates.satPassedDate !== toDateString(existing.satPassedDate))
+  if (changedMilestone("satPassedDate"))
     events.push(`SAT passed (${dates.satPassedDate})`)
-  if (dates.deliveredDate && dates.deliveredDate !== toDateString(existing.deliveredDate))
+  if (changedMilestone("deliveredDate"))
     events.push(`Marked as delivered (${dates.deliveredDate})`)
   return events
 }
@@ -199,6 +204,19 @@ function buildScheduledDateEvents(existing: Opportunity, dates: DateFields): str
     scheduledDateEvent(dates.satDate, existing.satDate, (v) => `SAT scheduled for ${v}`, `SAT scheduled date cleared`),
   ]
   return events.filter((e): e is string => e !== null)
+}
+
+function buildStatusNotifications(existing: Opportunity, dates: DateFields, events: string[]): string[] {
+  const newElMilestones = {
+    elDraftSharedDate: existing.elDraftSharedDate ? undefined : dates.elDraftSharedDate || undefined,
+    elDraftReturnedDate: existing.elDraftReturnedDate ? undefined : dates.elDraftReturnedDate || undefined,
+    elSignedSharedDate: existing.elSignedSharedDate ? undefined : dates.elSignedSharedDate || undefined,
+  }
+  return [
+    ...events.filter((event) => event.startsWith("Status changed")),
+    ...buildMilestoneEvents(existing, dates, true),
+    ...buildScheduledDateEvents(existing, newElMilestones),
+  ]
 }
 
 function buildChangeEvents(
@@ -284,40 +302,48 @@ export async function PATCH(
     return NextResponse.json({ error: "An Open Opportunity starts before the RFQ and quote milestones." }, { status: 409 })
   }
 
-  const updated = await db.opportunity.update({
-    where: {
-      id, ...(rest.customer !== undefined && { clientId: null }),
-      ...(existing.status === "NEW" && nextStatus !== "NEW" && { status: "NEW", isArchived: false }),
-    },
-    data: {
-      ...rest,
-      rfqDate: dateOrNull(rfqDate),
-      quoteSentDate: dateOrNull(quoteSentDate),
-      elRequestedDate: dateOrNull(elRequestedDate),
-      elDraftSharedDate: dateOrNull(elDraftSharedDate),
-      elDraftReturnedDate: dateOrNull(elDraftReturnedDate),
-      elSignedSharedDate: dateOrNull(elSignedSharedDate),
-      elCountersignedDate: dateOrNull(elCountersignedDate),
-      advancePaymentDate: dateOrNull(advancePaymentDate),
-      fatDate: dateOrNull(fatDate),
-      fatPassedDate: dateOrNull(fatPassedDate),
-      satDate: dateOrNull(satDate),
-      satPassedDate: dateOrNull(satPassedDate),
-      deliveredDate: dateOrNull(deliveredDate),
-      status: autoStatus ?? rest.status,
-      waitingOn: rest.waitingOn,
-    },
+  const events = buildChangeEvents(existing, dates, rest, prevStatus, nextStatus)
+  const statusChanges = buildStatusNotifications(existing, dates, events)
+  const updated = await db.$transaction(async (tx) => {
+    const saved = await tx.opportunity.update({
+      where: {
+        id, ...(rest.customer !== undefined && { clientId: null }),
+        updatedAt: existing.updatedAt,
+      },
+      data: {
+        ...rest,
+        rfqDate: dateOrNull(rfqDate),
+        quoteSentDate: dateOrNull(quoteSentDate),
+        elRequestedDate: dateOrNull(elRequestedDate),
+        elDraftSharedDate: dateOrNull(elDraftSharedDate),
+        elDraftReturnedDate: dateOrNull(elDraftReturnedDate),
+        elSignedSharedDate: dateOrNull(elSignedSharedDate),
+        elCountersignedDate: dateOrNull(elCountersignedDate),
+        advancePaymentDate: dateOrNull(advancePaymentDate),
+        fatDate: dateOrNull(fatDate),
+        fatPassedDate: dateOrNull(fatPassedDate),
+        satDate: dateOrNull(satDate),
+        satPassedDate: dateOrNull(satPassedDate),
+        deliveredDate: dateOrNull(deliveredDate),
+        status: autoStatus ?? rest.status,
+        waitingOn: rest.waitingOn,
+      },
+    })
+    if (events.length > 0) {
+      await tx.comment.createMany({
+        data: events.map((content) => ({ content, system: true, opportunityId: id, authorId: session.user.id })),
+      })
+      await scheduleNotification({
+        module: "opportunity", itemId: id, actorId: session.user.id, title: saved.title,
+        internalId: saved.internalId, customer: saved.customer, changes: events, statusChanges,
+      }, tx)
+    }
+    return saved
   }).catch((error) => {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return null
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2025", "P2002"].includes(error.code)) return null
     throw error
   })
   if (!updated) return NextResponse.json({ error: "The opportunity changed. Refresh and try again." }, { status: 409 })
-
-  const events = buildChangeEvents(existing, dates, rest, prevStatus, nextStatus)
-
-  for (const content of events) {
-    await db.comment.create({ data: { content, system: true, opportunityId: id, authorId: session.user.id } })
-  }
 
   if (events.length > 0) {
     await writeLog({
@@ -326,20 +352,6 @@ export async function PATCH(
       userId: session.user.id,
       opportunityId: id,
     })
-  }
-
-  if (events.length > 0) {
-    const statusChanges = events.filter((e) => e.startsWith("Status changed"))
-    scheduleNotification({
-      module: "opportunity",
-      itemId: id,
-      actorId: session.user.id,
-      title: existing.title,
-      internalId: existing.internalId,
-      customer: updated.customer,
-      changes: events,
-      statusChanges,
-    }).catch((err) => console.error("Failed to schedule notification:", err))
   }
 
   return NextResponse.json(updated)

@@ -1,6 +1,7 @@
 import type { Session } from "next-auth"
 import { linkedClientSelection } from "@/modules/clients/data"
 import { db } from "@/shared/lib/db"
+import { scheduleNotification } from "@/shared/lib/notify"
 import { writeLog } from "@/shared/lib/system-log"
 
 export function findAllAgreements(session: Session) {
@@ -59,32 +60,28 @@ export async function recomputeApprovalStatus(
 
   const lineTotal = del.lineItems.reduce((s, li) => s + Number(li.amount), 0)
   const approvedAmount = Number(del.approvedAmount)
-  if (lineTotal <= approvedAmount) {
-    if (del.status !== "PARTIALLY_APPROVED") return
-    await db.adhocDeliverable.update({
-      where: { id: deliverableId },
-      data: { status: "APPROVED", approvedAt: del.approvedAt ?? new Date() },
-    })
-    await writeLog({
-      type: "ADHOC_DELIVERABLE_UPDATED",
-      message: `"${del.title}" approved — line items are covered by approved amount`,
-      userId,
-      adhocDeliverableId: deliverableId,
-    })
-    return
-  }
-
-  const newStatus = approvedAmount > 0 ? "PARTIALLY_APPROVED" : "NOT_APPROVED"
+  const covered = lineTotal <= approvedAmount
+  if (covered && del.status !== "PARTIALLY_APPROVED") return
+  const newStatus = covered ? "APPROVED" : approvedAmount > 0 ? "PARTIALLY_APPROVED" : "NOT_APPROVED"
   if (newStatus === del.status) return
-  const wasDelivered = del.status === "DELIVERED"
 
-  await db.adhocDeliverable.update({
-    where: { id: deliverableId },
-    data: {
-      status: newStatus,
-      ...(wasDelivered && { deliveredAt: null }),
-    },
+  const statusChange = `Status → ${newStatus}`
+  const applied = await db.$transaction(async (tx) => {
+    const { count } = await tx.adhocDeliverable.updateMany({
+      where: { id: deliverableId, updatedAt: del.updatedAt, isArchived: false },
+      data: {
+        status: newStatus,
+        ...(covered && { approvedAt: del.approvedAt ?? new Date() }),
+        ...(del.status === "DELIVERED" && { deliveredAt: null }),
+      },
+    })
+    if (count) await scheduleNotification({
+      module: "adhoc", itemId: deliverableId, actorId: userId, title: del.title,
+      changes: [statusChange], statusChanges: [statusChange],
+    }, tx)
+    return count > 0
   })
+  if (!applied) return
 
   const label = newStatus === "NOT_APPROVED" ? "Not Approved" : "Partially Approved"
   const reason = approvedAmount > 0
@@ -92,7 +89,9 @@ export async function recomputeApprovalStatus(
     : `line items (${lineTotal.toFixed(2)}) added with no approved amount`
   await writeLog({
     type: "ADHOC_DELIVERABLE_UPDATED",
-    message: `"${del.title}" downgraded to ${label} — ${reason}`,
+    message: covered
+      ? `"${del.title}" approved — line items are covered by approved amount`
+      : `"${del.title}" downgraded to ${label} — ${reason}`,
     userId,
     adhocDeliverableId: deliverableId,
   })
