@@ -34,6 +34,9 @@
     "zod": "^4.6.7"
   },
   "overrides": {
+    "cross-spawn": "7.1.1",
+    "glob": "14.0.6",
+    "unzipper": "0.12.5",
     "sharp": "^0.35.5",
     "postcss": "^8.5.23",
     "uuid": "^14.0.0",

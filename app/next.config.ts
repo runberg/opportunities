@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // ExcelJS reads local workbooks. Keep unzipper's optional S3 integration out of webpack.
+  serverExternalPackages: ["exceljs"],
   devIndicators: false,
   env: { NEXT_TELEMETRY_DISABLED: "1" },
   outputFileTracingIncludes: {
